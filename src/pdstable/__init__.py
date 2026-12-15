@@ -86,7 +86,9 @@ class PdsTable:
                 column. If a replacement dictionary is provided for any column, then any
                 value in that column (as a string or as its native value) that matches a
                 key in the dictionary is replaced by the value resulting from the
-                dictionary lookup.
+                dictionary lookup. A string key matches the text of a value either as it
+                appears in the table file, including any padding, or with its leading and
+                trailing whitespace removed.
             invalid (dict[str, list[Any] | set[Any] | float | str] | None, optional): An
                 optional dictionary keyed by column name. The returned value must be a
                 list or set of values, or a single number or string, that are to be
@@ -577,11 +579,17 @@ class PdsTable:
                     if isinstance(after, (str, np.str_)):
                         after  = after.encode(**self._encoding)
 
-                    # Replace values (suppressing FutureWarning)
+                    # Replace values (suppressing FutureWarning). A key matches the
+                    # value as the caller sees it, without its padding, as well as the
+                    # padded text in the file (#37).
+                    # Widen the items if needed so that the replacement is not truncated
                     items = items.astype('S')
+                    if len(after) > items.dtype.itemsize:
+                        items = items.astype(f'S{len(after)}')
                     with warnings.catch_warnings():
                         warnings.simplefilter('ignore')
-                        items[items == before] = after
+                        matches = (items == before) | (np.char.strip(items) == before)
+                        items[matches] = after
 
                 # Handle the data type...
 
@@ -641,9 +649,11 @@ class PdsTable:
                                 if error_example is None:
                                     error_example = item
 
-                            # Apply validity criteria to this row
+                            # Apply validity criteria to this row. An item that could
+                            # not be translated is still text, which cannot be compared
+                            # with the range, and it is already masked (#35).
                             invalid_mask[k] |= (item in invalid_values)
-                            if valid_range:
+                            if valid_range and not invalid_mask[k]:
                                 invalid_mask[k] |= (item < valid_range[0])
                                 invalid_mask[k] |= (item > valid_range[1])
 
