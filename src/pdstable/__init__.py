@@ -19,7 +19,8 @@ from .pds3table import (Pds3TableInfo,
 from .pds4table import (Pds4TableInfo,
                         PDS4_BUNDLE_COLNAMES_lc,
                         PDS4_FILE_SPECIFICATION_COLUMN_NAMES_lc)
-from .utils import is_pds4_label, lowercase_value, tai_from_iso, STRING_TYPES
+from .utils import (is_pds4_label, lowercase_value, split_delimited_record,
+                    tai_from_iso, STRING_TYPES)
 
 try:
     from ._version import __version__
@@ -326,7 +327,7 @@ class PdsTable:
                 if len(lines) == 0:
                     raise self._row_count_error(done)
 
-                values, masks, errors = self._parse_lines(lines)
+                values, masks, errors = self._parse_lines(lines, first_row=done)
                 first = self._first + done
                 for column_info, count, example in errors:
                     if column_info.name in self._warned_columns:
@@ -438,12 +439,14 @@ class PdsTable:
         self._column_values = values
         self._column_masks = masks
 
-    def _parse_lines(self, lines):
+    def _parse_lines(self, lines, *, first_row=0):
         """Convert lines of the table file into column values and masks.
 
         Parameters:
             lines (list[bytes]): Consecutive rows of the table file, each with its line
                 terminator.
+            first_row (int, optional): The index of the first of these lines among the
+                selected rows, used to number a record in an error message.
 
         Returns:
             tuple[dict[str, Any], dict[str, numpy.ndarray], list[tuple]]: The values
@@ -471,9 +474,16 @@ class PdsTable:
                                  f'new dtype = {np.dtype(self._info.dtype0)}') from e
         # For a table file that doesn't have fixed length row, like a .csv file:
         # table is a 2-D array, each row is an array of the column values for the row.
+        # A field may be quoted, and then contain the field delimiter (#29).
         else:
-            table = np.array([np.array(line.split(self._info.field_delimiter))
-                              for line in lines])
+            records = [split_delimited_record(line, self._info.field_delimiter)
+                       for line in lines]
+            for index, fields in enumerate(records):
+                if len(fields) != self._info.columns:
+                    raise ValueError(f'record {first_row + index + 1} of '
+                                     f'{self._info.table_file_name} has {len(fields)} '
+                                     f'fields; the label says {self._info.columns}')
+            table = np.array(records)
 
         # Extract the substring arrays and save in a dictionary...
         column_values = {}
