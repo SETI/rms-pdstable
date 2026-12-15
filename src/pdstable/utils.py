@@ -123,3 +123,59 @@ def lowercase_value(value):
         value_lc = value
 
     return value_lc
+
+
+def split_delimited_record(record, delimiter):
+    """Split one record of a delimited table into its field values.
+
+    The record follows the delimiter-separated value format of PDS4 delimited tables:
+
+    * Fields are separated by `delimiter`; the record delimiter at its end, ``<CR><LF>``
+      or ``<LF>``, if present, is not part of the last field.
+    * A field may be bracketed by a pair of double quotes, which must be its first and
+      last characters. The quotes are not part of the value, and everything between
+      them is literal, including the field delimiter and leading or trailing spaces.
+      ``""`` is an empty value.
+    * Outside such a pair, a double quote is an ordinary character, and leading and
+      trailing spaces are part of the value.
+
+    Parameters:
+        record (bytes): One record of the table file.
+        delimiter (bytes): The field delimiter.
+
+    Returns:
+        list[bytes]: The field values, in order.
+    """
+
+    record = record.rstrip(b'\r\n')
+    if b'"' not in record:
+        return record.split(delimiter)
+
+    fields = []
+    start = 0
+    while True:
+        if record.startswith(b'"', start):
+            # The closing quote is the next one that ends the field
+            close = record.find(b'"', start + 1)
+            while close != -1:
+                after = close + 1
+                if after == len(record) or record.startswith(delimiter, after):
+                    break
+                close = record.find(b'"', after)
+            if close == -1:
+                # No quote ends a field anywhere in the rest of the record, so no later
+                # field can be quoted either; the rest splits plainly
+                fields.extend(record[start:].split(delimiter))
+                return fields
+            fields.append(record[start + 1:close])
+            if after == len(record):
+                return fields
+            start = after + len(delimiter)
+            continue
+
+        end = record.find(delimiter, start)
+        if end == -1:
+            fields.append(record[start:])
+            return fields
+        fields.append(record[start:end])
+        start = end + len(delimiter)
