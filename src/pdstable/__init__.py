@@ -854,7 +854,7 @@ class PdsTable:
 
     @property
     def header_bytes(self) -> int:
-        """The number of bytes in the header of the table."""
+        """The number of bytes in the table file before the table starts."""
         return self._info.header_bytes
 
     @property

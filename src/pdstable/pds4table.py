@@ -6,6 +6,7 @@
 from collections import defaultdict
 import numbers
 import re
+import warnings
 
 from pds4_tools.reader.label_objects import Label
 
@@ -247,12 +248,6 @@ class Pds4TableInfo(PdsTableInfo):
         else:
             raise TypeError('table_file must be a string or integer')
 
-        try:
-            self._header_bytes = int(file_area['Header']['object_length'])
-        except KeyError:
-            # Some tables don't have a header
-            self._header_bytes = 0
-
         # Get the table/record/field info by searching the tags in the file area
         table_tag = None
         table_area = None
@@ -282,6 +277,23 @@ class Pds4TableInfo(PdsTableInfo):
         if table_tag == 'Table_Binary':
             raise ValueError('Binary table is not supported for '
                              f'"{self._table_file_name}" in "{label_file_path}"')
+
+        # The table starts at its own offset. A Header's object_length is the size of the
+        # header, which ought to end where the table begins; if it doesn't, the label is
+        # inconsistent, and it is the table's offset that locates the table (#27).
+        try:
+            self._header_bytes = int(table_area['offset'])
+        except (KeyError, ValueError) as e:
+            raise ValueError('Missing or bad "offset" element for '
+                             f'"{self._table_file_name}" in "{label_file_path}"') from e
+        if 'Header' in file_area:
+            header = file_area['Header']
+            header_end = int(header.get('offset', 0)) + int(header['object_length'])
+            if header_end != self._header_bytes:
+                warnings.warn(f'Header of {self._table_file_name} ends at byte '
+                              f'{header_end}, but its table starts at byte '
+                              f'{self._header_bytes}; reading the table from byte '
+                              f'{self._header_bytes}', stacklevel=3)
 
         try:
             self._rows = int(table_area['records'])
