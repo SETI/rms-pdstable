@@ -1,6 +1,7 @@
 """Tests for locating a PDS4 table by its offset and checking the header against it."""
 
 from pathlib import Path
+import re
 import shutil
 
 import pytest
@@ -76,7 +77,7 @@ def test_missing_or_bad_table_offset(tmp_path: Path, offset: str) -> None:
     label = _copy_label(tmp_path, _TABLE_OFFSET, '<Table_Character>\n' + offset)
     with pytest.raises(ValueError, match=r'Missing or bad "offset" element for '
                                          r'"uranus_occultations_index\.tab" in '
-                                         r'".*uranus_occultations_index\.xml"$'):
+                                         + re.escape(f'"{label}"') + '$'):
         PdsTable(label)
 
 
@@ -86,7 +87,7 @@ def test_negative_table_offset(tmp_path: Path) -> None:
                         _TABLE_OFFSET.replace('>1353<', '>-10<'))
     with pytest.raises(ValueError, match=r'Negative "offset" element \(-10\) for '
                                          r'"uranus_occultations_index\.tab" in '
-                                         r'".*uranus_occultations_index\.xml"$'):
+                                         + re.escape(f'"{label}"') + '$'):
         PdsTable(label)
 
 
