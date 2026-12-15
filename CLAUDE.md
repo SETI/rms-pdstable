@@ -90,9 +90,9 @@ history, user requests, or issue numbers in a docstring.
 - `filterwarnings = ["error"]`: any warning a test triggers fails it. `PdsTable` warns about
   illegally formatted values, so a test that loads such a table must catch or assert on those
   warnings.
-- The rules target 90% coverage; the suite is at about 86%, so `fail_under` is 85 for now. Raise
-  it as tests are added. The pytest `--cov` target and `[tool.coverage.run] source` must name
-  the same path.
+- The rules target 90% coverage; the suite misses only a few unreachable lines, so `fail_under`
+  is 99. A change that lowers coverage needs tests. The pytest `--cov` target and
+  `[tool.coverage.run] source` must name the same path.
 - Assert one condition per `assert` (no `and`), on exact expected values; `pytest.approx` for
   floats.
 
