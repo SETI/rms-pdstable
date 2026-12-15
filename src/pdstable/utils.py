@@ -162,12 +162,16 @@ def split_delimited_record(record, delimiter):
                 if after == len(record) or record.startswith(delimiter, after):
                     break
                 close = record.find(b'"', after)
-            if close != -1:
-                fields.append(record[start + 1:close])
-                if after == len(record):
-                    return fields
-                start = after + len(delimiter)
-                continue
+            if close == -1:
+                # No quote ends a field anywhere in the rest of the record, so no later
+                # field can be quoted either; the rest splits plainly
+                fields.extend(record[start:].split(delimiter))
+                return fields
+            fields.append(record[start + 1:close])
+            if after == len(record):
+                return fields
+            start = after + len(delimiter)
+            continue
 
         end = record.find(delimiter, start)
         if end == -1:
