@@ -56,31 +56,37 @@ def test_header_with_an_offset_that_ends_at_the_table(tmp_path: Path) -> None:
 
 
 def test_table_offset_without_a_header(tmp_path: Path) -> None:
-    """Without a Header element, the table is read from its offset."""
+    """Without a Header element, the table's rows are read from its offset."""
     header_start = _LABEL.read_text().index('<Header>')
     header_end = _LABEL.read_text().index('</Header>') + len('</Header>')
     header = _LABEL.read_text()[header_start:header_end]
     label = _copy_label(tmp_path, header, '')
-    assert PdsTable(label).header_bytes == 1353
+    table = PdsTable(label)
+    expected = PdsTable(_LABEL)
+    assert table.header_bytes == 1353
+    assert list(table.column_values['LID'][:3]) == \
+        list(expected.column_values['LID'][:3])
 
 
 @pytest.mark.parametrize('offset', ['', '<offset unit="byte">many</offset>',
                                     '<offset unit="byte"></offset>'],
                          ids=['missing', 'not_a_number', 'empty'])
 def test_missing_or_bad_table_offset(tmp_path: Path, offset: str) -> None:
-    """A missing, empty or non-numeric table offset raises ValueError naming the table."""
+    """A missing, empty or non-numeric table offset raises ValueError naming the files."""
     label = _copy_label(tmp_path, _TABLE_OFFSET, '<Table_Character>\n' + offset)
     with pytest.raises(ValueError, match=r'Missing or bad "offset" element for '
-                                         r'"uranus_occultations_index\.tab"'):
+                                         r'"uranus_occultations_index\.tab" in '
+                                         r'".*uranus_occultations_index\.xml"$'):
         PdsTable(label)
 
 
 def test_negative_table_offset(tmp_path: Path) -> None:
-    """A negative table offset raises ValueError naming the value and the table."""
+    """A negative table offset raises ValueError naming the value and the files."""
     label = _copy_label(tmp_path, _TABLE_OFFSET,
                         _TABLE_OFFSET.replace('>1353<', '>-10<'))
     with pytest.raises(ValueError, match=r'Negative "offset" element \(-10\) for '
-                                         r'"uranus_occultations_index\.tab"'):
+                                         r'"uranus_occultations_index\.tab" in '
+                                         r'".*uranus_occultations_index\.xml"$'):
         PdsTable(label)
 
 
