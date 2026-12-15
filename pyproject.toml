@@ -111,10 +111,10 @@ exclude_lines = [
   "def __repr__",
   "raise NotImplementedError",
 ]
-# .claude/rules/python_testing.md targets 90%. The suite measures about 86%, so the
-# floor sits just below that until tests for the uncovered error paths are written;
-# raise it as coverage improves.
-fail_under = 85
+# .claude/rules/python_testing.md targets 90%. The suite misses only a few lines that
+# no input can reach without first failing elsewhere, so the floor sits just below its
+# measured coverage; a change that lowers coverage needs tests.
+fail_under = 99
 
 [tool.mypy]
 strict = true
@@ -125,12 +125,14 @@ module = ["filecache", "julian", "pds4_tools.*", "pdsparser"]
 ignore_missing_imports = true
 
 # The tests are the only code mypy checks, and they see pdstable through its stub,
-# src/pdstable/__init__.pyi. test_utils exercises pdstable.utils, an internal module
-# with no stub and, like the rest of src/, no annotations (see .claude/rules/python.md),
-# so every call it makes is to an untyped function and no change to the test can
-# satisfy no-untyped-call. Everything else mypy can say about it stays on.
+# src/pdstable/__init__.pyi. test_utils exercises pdstable.utils, and the two label test
+# modules construct the table and column info classes of pdstable.pds3table and
+# pdstable.pds4table directly. These are internal modules with no stub and, like the
+# rest of src/, no annotations (see .claude/rules/python.md), so every call to them is
+# to an untyped function and no change to the tests can satisfy no-untyped-call.
+# Everything else mypy can say about these modules stays on.
 [[tool.mypy.overrides]]
-module = "tests.test_utils"
+module = ["tests.test_utils", "tests.test_pds3table_labels", "tests.test_pds4table_labels"]
 disable_error_code = ["no-untyped-call"]
 
 [tool.ruff]

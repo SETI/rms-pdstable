@@ -149,10 +149,13 @@ def _collect_until_error(table: PdsTable, chunk_rows: int,
     return rows, excinfo
 
 
-def test_iter_dicts_short_table_raises_after_last_row(tmp_path: Path) -> None:
+# With 15-row chunks the file ends exactly at a chunk boundary
+@pytest.mark.parametrize('chunk_rows', [20, 15])
+def test_iter_dicts_short_table_raises_after_last_row(tmp_path: Path,
+                                                      chunk_rows: int) -> None:
     label_copy = _copy_label(tmp_path, PDS3_EDITED_PATH, table_lines=lambda x: x[:45])
     table = PdsTable(label_copy, callbacks=CALLBACKS, defer_load=True)
-    rows, excinfo = _collect_until_error(table, 20)
+    rows, excinfo = _collect_until_error(table, chunk_rows)
     assert len(rows) == 45
     assert str(excinfo.value) == (f'row count mismatch in {label_copy}: 45 rows in file; '
                                   'label says 100 rows')
