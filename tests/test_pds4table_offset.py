@@ -57,10 +57,26 @@ def test_table_offset_without_a_header(tmp_path: Path) -> None:
     assert PdsTable(label).header_bytes == 1353
 
 
-@pytest.mark.parametrize('offset', ['', '<offset unit="byte">many</offset>'],
-                         ids=['missing', 'not_a_number'])
+@pytest.mark.parametrize('offset', ['', '<offset unit="byte">many</offset>',
+                                    '<offset unit="byte"></offset>'],
+                         ids=['missing', 'not_a_number', 'empty'])
 def test_missing_or_bad_table_offset(tmp_path: Path, offset: str) -> None:
     label = _copy_label(tmp_path, _TABLE_OFFSET, '<Table_Character>\n' + offset)
     with pytest.raises(ValueError, match=r'Missing or bad "offset" element for '
                                          r'"uranus_occultations_index\.tab"'):
         PdsTable(label)
+
+
+def test_negative_table_offset(tmp_path: Path) -> None:
+    label = _copy_label(tmp_path, _TABLE_OFFSET,
+                        _TABLE_OFFSET.replace('>1353<', '>-10<'))
+    with pytest.raises(ValueError, match=r'Negative "offset" element \(-10\) for '
+                                         r'"uranus_occultations_index\.tab"'):
+        PdsTable(label)
+
+
+def test_header_without_a_length_is_not_compared(tmp_path: Path) -> None:
+    # Without object_length there is nothing to compare; the table offset still applies
+    label = _copy_label(tmp_path, '            <object_length unit="byte">1353</object_length>\n',
+                        '')
+    assert PdsTable(label).header_bytes == 1353

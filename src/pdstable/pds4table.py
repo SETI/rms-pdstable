@@ -283,17 +283,27 @@ class Pds4TableInfo(PdsTableInfo):
         # inconsistent, and it is the table's offset that locates the table (#27).
         try:
             self._header_bytes = int(table_area['offset'])
-        except (KeyError, ValueError) as e:
+        except (KeyError, TypeError, ValueError) as e:
             raise ValueError('Missing or bad "offset" element for '
                              f'"{self._table_file_name}" in "{label_file_path}"') from e
+        if self._header_bytes < 0:
+            raise ValueError(f'Negative "offset" element ({self._header_bytes}) for '
+                             f'"{self._table_file_name}" in "{label_file_path}"')
+
+        # The comparison is only a diagnostic, so a header without a usable length is
+        # not compared rather than stopping the table from being read
+        header_end = None
         if 'Header' in file_area:
             header = file_area['Header']
-            header_end = int(header.get('offset', 0)) + int(header['object_length'])
-            if header_end != self._header_bytes:
-                warnings.warn(f'Header of {self._table_file_name} ends at byte '
-                              f'{header_end}, but its table starts at byte '
-                              f'{self._header_bytes}; reading the table from byte '
-                              f'{self._header_bytes}', stacklevel=3)
+            try:
+                header_end = int(header.get('offset', 0)) + int(header['object_length'])
+            except (KeyError, TypeError, ValueError):
+                pass
+        if header_end is not None and header_end != self._header_bytes:
+            warnings.warn(f'Header of {self._table_file_name} ends at byte '
+                          f'{header_end}, but its table starts at byte '
+                          f'{self._header_bytes}; reading the table from byte '
+                          f'{self._header_bytes}', stacklevel=3)
 
         try:
             self._rows = int(table_area['records'])
