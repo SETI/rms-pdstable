@@ -173,6 +173,20 @@ class Pds4TableInfo(PdsTableInfo):
                 in the label file. A string is treated as a regular expression. If the
                 provided table name doesn't exist in the label or the integer is out of
                 the range, an error will be raised.
+
+        Raises:
+            TypeError: If `label_contents` is not empty, a Label, or a dict, or if
+                `table_file` is not None, a str, or an int.
+            ValueError: If the label does not describe a supported table, for example
+                one that is binary or has no table file; if the table's offset element is
+                missing, not an integer, or negative; or if `table_file` does not
+                identify a table in the label.
+
+        Warns:
+            UserWarning: If the table's Header, from its offset and object_length, does
+                not end where the table's offset says the table starts. The table is
+                read from its offset. A Header without a usable object_length is not
+                compared.
         """
 
         super().__init__(label_file_path)
