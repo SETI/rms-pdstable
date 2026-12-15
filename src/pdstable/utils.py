@@ -155,10 +155,14 @@ def split_delimited_record(record, delimiter):
     start = 0
     while True:
         if record.startswith(b'"', start):
+            # The closing quote is the next one that ends the field
             close = record.find(b'"', start + 1)
-            after = close + 1
-            if close != -1 and (after == len(record)
-                                or record.startswith(delimiter, after)):
+            while close != -1:
+                after = close + 1
+                if after == len(record) or record.startswith(delimiter, after):
+                    break
+                close = record.find(b'"', after)
+            if close != -1:
                 fields.append(record[start + 1:close])
                 if after == len(record):
                     return fields

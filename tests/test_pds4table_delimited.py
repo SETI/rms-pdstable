@@ -71,9 +71,11 @@ def _write_table(tmp_path: Path, rows: list[str], delimiter: str = 'Comma') -> P
     (b'aaa, "b,b"\r\n', b',', [b'aaa', b' "b', b'b"']),
     (b'"aaa,bbb\r\n', b',', [b'"aaa', b'bbb']),
     (b'a"b,c\r\n', b',', [b'a"b', b'c']),
+    (b'"a"b,c",1\r\n', b',', [b'a"b,c', b'1']),
 ], ids=['plain', 'quoted_delimiter', 'spaces_kept', 'quoted_empty', 'empty',
         'trailing_empty', 'no_terminator', 'vertical_bar', 'tab',
-        'quote_not_first_is_literal', 'unclosed_quote_is_literal', 'inner_quote'])
+        'quote_not_first_is_literal', 'unclosed_quote_is_literal', 'inner_quote',
+        'quote_inside_quotes'])
 def test_split_delimited_record(record: bytes, delimiter: bytes,
                                 expected: list[bytes]) -> None:
     # Quotes bound a field only as its first and last characters (PDS4 SR 4C.1)
@@ -94,8 +96,16 @@ def test_quoted_field_holding_the_delimiter(tmp_path: Path) -> None:
 
 def test_quoted_field_in_rows_read_one_at_a_time(tmp_path: Path) -> None:
     label = _write_table(tmp_path, ['"a, b",1,x', 'c,2,"y, z"'])
-    rows = list(PdsTable(label).iter_dicts())
-    assert [row['Comment'] for row in rows] == ['a, b', 'c']
+    rows = list(PdsTable(label, defer_load=True).iter_dicts(chunk_rows=1))
+    assert [row['Note'] for row in rows] == ['x', 'y, z']
+
+
+def test_wrong_field_count_found_while_reading_one_row_at_a_time(tmp_path: Path) -> None:
+    # The record is numbered within the whole table, not within the chunk read
+    label = _write_table(tmp_path, ['a,1,b', 'c,2,d', 'e,3,f,g'])
+    rows = PdsTable(label, defer_load=True).iter_dicts(chunk_rows=1)
+    with pytest.raises(ValueError, match=r'record 3 of .*table\.csv has 4 fields'):
+        list(rows)
 
 
 def test_quoted_vertical_bar_delimiter(tmp_path: Path) -> None:
