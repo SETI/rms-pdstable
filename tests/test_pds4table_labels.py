@@ -1,6 +1,4 @@
-##########################################################################################
-# tests/test_pds4table_labels.py
-##########################################################################################
+"""Tests for PDS4 table labels: special constants, valid ranges, and label errors."""
 
 from pathlib import Path
 from typing import Any
@@ -60,6 +58,7 @@ def minimal_table() -> PdsTable:
 
 @pytest.mark.parametrize('column', COLUMN_CASES)
 def test_special_constants_and_valid_ranges(minimal_table: PdsTable, column: str) -> None:
+    """Special_Constants and valid_ranges set the invalid values, range, and mask."""
     values, mask, invalid_values, valid_range = COLUMN_CASES[column]
     info = minimal_table.column_info_dict[column]
     assert info.invalid_values == invalid_values
@@ -72,6 +71,7 @@ def test_special_constants_and_valid_ranges(minimal_table: PdsTable, column: str
                          LABEL_ERROR_CASES.values(), ids=LABEL_ERROR_CASES.keys())
 def test_label_errors(tmp_path: Path, edits: list[tuple[str, str]], table_file: Any,
                       error: type[Exception], message: str) -> None:
+    """A label with a missing or unsupported element raises an error that says so."""
     text = Path(MINIMAL_PATH).read_text(encoding='utf-8')
     for old, new in edits:
         assert old in text
@@ -84,6 +84,7 @@ def test_label_errors(tmp_path: Path, edits: list[tuple[str, str]], table_file: 
 
 @pytest.mark.parametrize('form', ['none', 'label', 'dict'])
 def test_table_info_defaults_and_label_contents(form: str) -> None:
+    """Pds4TableInfo accepts label_contents as a Label, a dict, or None."""
     label_contents: Label | dict[str, Any] | None = None
     if form == 'label':
         label_contents = Label.from_file(MINIMAL_PATH)
@@ -97,12 +98,14 @@ def test_table_info_defaults_and_label_contents(form: str) -> None:
 
 
 def test_table_info_bad_label_contents_raises() -> None:
+    """label_contents of any other type raises TypeError."""
     with pytest.raises(TypeError,
                        match=r'label_contents must be a pds4_tools\.Label object'):
         Pds4TableInfo(MINIMAL_PATH, label_contents='not a label')
 
 
 def test_column_info_defaults() -> None:
+    """Pds4ColumnInfo with default arguments has no invalid values or valid range."""
     node = {'name': 'Value', 'field_number': '4', 'field_location': '19',
             'data_type': 'ASCII_Real', 'field_length': '5'}
     info = Pds4ColumnInfo(node, 3)

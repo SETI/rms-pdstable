@@ -1,6 +1,4 @@
-##########################################################################################
-# tests/test_pdstable_find_rows.py
-##########################################################################################
+"""Tests for finding PdsTable rows by value, file specification, and file name."""
 
 from collections.abc import Callable
 from typing import Any
@@ -67,10 +65,12 @@ def vms_table() -> PdsTable:
                          ids=FIND_CASES.keys())
 def test_find_row_indices(index_table: PdsTable, params: dict[str, Any],
                           expected: list[int]) -> None:
+    """find_row_indices selects the rows whose values match, skipping masked values."""
     assert index_table.find_row_indices(**params) == expected
 
 
 def test_find_row_wrappers(index_table: PdsTable) -> None:
+    """find_row_index, find_rows, and find_row return the matching rows."""
     assert index_table.find_row_index(substrings=[], INSTRUMENT_ID='ISSWA') == 1
     assert [row['FILE_NAME'] for row in index_table.find_rows(INSTRUMENT_ID='ISSWA')] == [
         'W1573186009_1.IMG', 'W1573186041_1.IMG', 'W1573186192_1.IMG']
@@ -81,6 +81,7 @@ def test_find_row_wrappers(index_table: PdsTable) -> None:
                          ids=NOT_FOUND_CASES.keys())
 def test_not_found_raises(index_table: PdsTable, call: Callable[[PdsTable], Any],
                           message: str) -> None:
+    """A lookup that finds no row raises ValueError naming what was looked for."""
     with pytest.raises(ValueError, match=message):
         call(index_table)
 
@@ -92,18 +93,21 @@ def test_not_found_raises(index_table: PdsTable, call: Callable[[PdsTable], Any]
 def test_find_by_volume_filespec(request: pytest.FixtureRequest, table_name: str,
                                  filespec: str, substring: bool,
                                  expected: list[int]) -> None:
+    """Rows are found by volume and file specification, in Unix or VMS form."""
     table = request.getfixturevalue(table_name)
     assert table.find_row_indices_by_volume_filespec('COISS_2039', filespec,
                                                      substring=substring) == expected
 
 
 def test_dicts_by_row_lowercase_values_only(index_table: PdsTable) -> None:
+    """dicts_by_row can add lowercase values without lowercase keys."""
     row = index_table.dicts_by_row(lowercase=(False, True))[0]
     assert row['FILE_NAME_lower'] == 'n1573186009_1.img'
     assert 'file_name' not in row
 
 
 def test_filename_index() -> None:
+    """The file name index groups rows by key length and leaves out masked names."""
     # Five-character keys put the N and W files in two groups; row 1 is masked
     table = PdsTable(INDEX_PATH, row_range=ROW_RANGE,
                      columns=['FILE_SPECIFICATION_NAME', 'VOLUME_ID'], filename_keylen=5,

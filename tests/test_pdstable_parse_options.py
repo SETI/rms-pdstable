@@ -1,6 +1,4 @@
-##########################################################################################
-# tests/test_pdstable_parse_options.py
-##########################################################################################
+"""Tests for the PdsTable options that parse a table row by row."""
 
 import numpy as np
 import pytest
@@ -27,6 +25,7 @@ def _drop_last_byte(lines: list[bytes]) -> list[bytes]:
 
 
 def test_column_options_on_row_by_row_paths() -> None:
+    """Time columns, multi-item columns, and replacements are parsed row by row."""
     # A time column mixing two formats, a multi-item column with illegal items, and
     # replacements given in every combination of str and bytes
     with pytest.warns(UserWarning, match='INST_CMPRS_PARAM') as record:
@@ -60,5 +59,6 @@ def test_column_options_on_row_by_row_paths() -> None:
 
 
 def test_table_callback_changing_row_length_raises() -> None:
+    """A table_callback that changes the row length raises ValueError."""
     with pytest.raises(ValueError, match=r'^Error in row description:\nold dtype = \|S3056;'):
         PdsTable(INDEX_PATH, row_range=(0, 1), table_callback=_drop_last_byte)
