@@ -6,6 +6,7 @@
 from collections import defaultdict
 import numbers
 import re
+import warnings
 
 from pds4_tools.reader.label_objects import Label
 
@@ -172,6 +173,20 @@ class Pds4TableInfo(PdsTableInfo):
                 in the label file. A string is treated as a regular expression. If the
                 provided table name doesn't exist in the label or the integer is out of
                 the range, an error will be raised.
+
+        Raises:
+            TypeError: If `label_contents` is not empty, a Label, or a dict, or if
+                `table_file` is not None, a str, or an int.
+            ValueError: If the label does not describe a supported table, for example
+                one that is binary or has no table file; if the table's offset element is
+                missing, not an integer, or negative; or if `table_file` does not
+                identify a table in the label.
+
+        Warns:
+            UserWarning: If the table's Header, from its offset and object_length, does
+                not end where the table's offset says the table starts. The table is
+                read from its offset. A Header without a usable object_length is not
+                compared.
         """
 
         super().__init__(label_file_path)
@@ -251,12 +266,6 @@ class Pds4TableInfo(PdsTableInfo):
         else:
             raise TypeError('table_file must be a string or integer')
 
-        try:
-            self._header_bytes = int(file_area['Header']['object_length'])
-        except KeyError:
-            # Some tables don't have a header
-            self._header_bytes = 0
-
         # Get the table/record/field info by searching the tags in the file area
         table_tag = None
         table_area = None
@@ -287,6 +296,33 @@ class Pds4TableInfo(PdsTableInfo):
         if table_tag == 'Table_Binary':
             raise ValueError('Binary table is not supported for '
                              f'"{self._table_file_name}" in "{label_file_path}"')
+
+        # The table starts at its own offset. A Header's object_length is the size of the
+        # header, which ought to end where the table begins; if it doesn't, the label is
+        # inconsistent, and it is the table's offset that locates the table (#27).
+        try:
+            self._header_bytes = int(table_area['offset'])
+        except (KeyError, TypeError, ValueError) as e:
+            raise ValueError('Missing or bad "offset" element for '
+                             f'"{self._table_file_name}" in "{label_file_path}"') from e
+        if self._header_bytes < 0:
+            raise ValueError(f'Negative "offset" element ({self._header_bytes}) for '
+                             f'"{self._table_file_name}" in "{label_file_path}"')
+
+        # The comparison is only a diagnostic, so a header without a usable length is
+        # not compared rather than stopping the table from being read
+        header_end = None
+        if 'Header' in file_area:
+            header = file_area['Header']
+            try:
+                header_end = int(header.get('offset', 0)) + int(header['object_length'])
+            except (KeyError, TypeError, ValueError):
+                pass
+        if header_end is not None and header_end != self._header_bytes:
+            warnings.warn(f'Header of {self._table_file_name} ends at byte '
+                          f'{header_end}, but its table starts at byte '
+                          f'{self._header_bytes}; reading the table from byte '
+                          f'{self._header_bytes}', stacklevel=3)
 
         try:
             self._rows = int(table_area['records'])
