@@ -226,11 +226,15 @@ class Pds4TableInfo(PdsTableInfo):
         if len(file_areas) == 0:
             raise ValueError(f'{label_file_path} does not contain any table file info.')
 
+        # An empty File or file_name element is None in the label dictionary (#39)
+        no_file_name = ('"File/file_name" element not found in PDS4 label for one of '
+                        'the File_Area classes')
         try:
             table_name_li = [f['File']['file_name'] for f in file_areas]
-        except KeyError as e:
-            raise ValueError('"File/file_name" element not found in PDS4 label for '
-                             'one of the File_Area classes') from e
+        except (KeyError, TypeError) as e:
+            raise ValueError(no_file_name) from e
+        if not all(isinstance(name, str) and name for name in table_name_li):
+            raise ValueError(no_file_name)
 
         if table_file is None:
             if len(file_areas) > 1:
@@ -275,7 +279,8 @@ class Pds4TableInfo(PdsTableInfo):
                 table_tag = table_type
                 table_area = file_area[table_type]
                 record_area = table_area.get(record_tag, None)
-                columns = record_area.get(field_tag, None)
+                if record_area is not None:
+                    columns = record_area.get(field_tag, None)
                 break
 
         if table_area is None:
@@ -348,8 +353,11 @@ class Pds4TableInfo(PdsTableInfo):
         self._column_info_list = []
         self._column_info_dict = {}
 
-        # Construct the dtype0 dictionary
-        self._dtype0 = {'crlf': ('|S2', self._row_bytes-2)}
+        # Construct the dtype0 dictionary. A delimited table need not give its maximum
+        # record length, and then has no position for the line terminator (#36).
+        self._dtype0 = {}
+        if self._row_bytes is not None:
+            self._dtype0['crlf'] = ('|S2', self._row_bytes-2)
 
         default_invalid = set(invalid.get('default', []))
 

@@ -151,3 +151,15 @@ def test_many_fields_after_an_unclosed_quote() -> None:
     record = b'"x,' * 8000 + b'z\r\n'
     fields = split_delimited_record(record, b',')  # type: ignore[no-untyped-call]
     assert fields == [b'"x'] * 8000 + [b'z']
+
+
+def test_table_without_a_maximum_record_length(tmp_path: Path) -> None:
+    """A delimited table whose label omits maximum_record_length is read."""
+    label = _write_table(tmp_path, ['one,1,a', 'two,2,b'])
+    line = '                <maximum_record_length unit="byte">80</maximum_record_length>\n'
+    text = label.read_text()
+    assert line in text
+    label.write_text(text.replace(line, ''))
+    table = PdsTable(label)
+    assert table.row_bytes is None
+    assert list(table.column_values['Count']) == [1, 2]
