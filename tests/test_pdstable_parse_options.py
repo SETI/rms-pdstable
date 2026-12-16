@@ -1,11 +1,14 @@
 """Tests for the PdsTable options that parse a table row by row."""
 
+from typing import Any
+
 import numpy as np
 import pytest
 
 from pdstable import PdsTable
 
 INDEX_PATH = 'test_files/cassini_iss_index.lbl'
+EDITED_PATH = 'test_files/cassini_iss_index_edited.lbl'
 
 
 def _ymd_time(lines: list[bytes]) -> list[bytes]:
@@ -62,3 +65,53 @@ def test_table_callback_changing_row_length_raises() -> None:
     """A table_callback that changes the row length raises ValueError."""
     with pytest.raises(ValueError, match=r'^Error in row description:\nold dtype = \|S3056;'):
         PdsTable(INDEX_PATH, row_range=(0, 1), table_callback=_drop_last_byte)
+
+
+def test_valid_range_masks_around_illegally_formatted_values() -> None:
+    """A valid range masks the values outside it and leaves illegal values masked."""
+    with pytest.warns(UserWarning, match='25 illegally formatted float values in '
+                                         'column BIAS_STRIP_MEAN'):
+        unranged = PdsTable(EDITED_PATH, columns=['BIAS_STRIP_MEAN'])
+    with pytest.warns(UserWarning, match='25 illegally formatted float values in '
+                                         'column BIAS_STRIP_MEAN'):
+        table = PdsTable(EDITED_PATH, columns=['BIAS_STRIP_MEAN'],
+                         valid_ranges={'BIAS_STRIP_MEAN': [10., 30.]})
+
+    values = unranged.get_column('BIAS_STRIP_MEAN')
+    outside = [not isinstance(v, str) and not 10. <= v <= 30. for v in values]
+    expected = unranged.get_column_mask('BIAS_STRIP_MEAN') | np.array(outside)
+    assert sum(outside) == 50
+    assert list(table.get_column('BIAS_STRIP_MEAN')) == list(values)
+    np.testing.assert_array_equal(table.get_column_mask('BIAS_STRIP_MEAN'), expected)
+
+
+@pytest.mark.parametrize('key', ['N1573186009_1.IMG', 'N1573186009_1.IMG     '],
+                         ids=['stripped', 'padded'])
+def test_string_replacement_matches_a_padded_string(key: str) -> None:
+    """A replacement key matches a padded string with or without its padding."""
+    table = PdsTable(INDEX_PATH, columns=['FILE_NAME'], row_range=(0, 2),
+                     replacements={'FILE_NAME': {key: 'renamed'}})
+    assert list(table.get_column('FILE_NAME')) == ['renamed', 'W1573186009_1.IMG']
+
+
+@pytest.mark.parametrize('key', ['22.5', '       22.5'], ids=['stripped', 'padded'])
+def test_string_replacement_matches_a_padded_number(key: str) -> None:
+    """A string replacement key matches a padded number with or without its padding."""
+    table = PdsTable(INDEX_PATH, columns=['BIAS_STRIP_MEAN'],
+                     replacements={'BIAS_STRIP_MEAN': {key: '-1.e32'}})
+    values = table.get_column('BIAS_STRIP_MEAN')
+    assert np.sum(values == 22.5) == 0
+    assert np.sum(values == -1.e32) == 511
+
+
+@pytest.mark.parametrize(('column', 'key', 'after', 'expected'), [
+    ('FILE_NAME', 'N1573186009_1.IMG', 'N1573186009_1.IMG.REPLACED.FILE.NAME',
+     'N1573186009_1.IMG.REPLACED.FILE.NAME'),
+    ('BIAS_STRIP_MEAN', '31.998693', '1234567.8901234', 1234567.8901234),
+], ids=['string', 'number'])
+def test_replacement_longer_than_the_column(column: str, key: str, after: str,
+                                            expected: Any) -> None:
+    """A replacement longer than the column's width is not truncated."""
+    table = PdsTable(INDEX_PATH, columns=[column], row_range=(0, 1),
+                     replacements={column: {key: after}})
+    assert table.get_column(column)[0] == expected
