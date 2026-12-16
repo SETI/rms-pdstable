@@ -143,12 +143,16 @@ class PdsTable:
                 example a column with an unsupported data type, or if `row_range` or
                 `table_file` does not identify rows or a table in the label. Also raised
                 if `label_contents` is a Pds3Label or dict that was parsed without
-                expanding its ^STRUCTURE keywords.
+                expanding its ^STRUCTURE keywords, or if a PDS4 table's offset is
+                missing, not an integer, or negative.
 
         Warns:
             UserWarning: If a PDS3 table contains an object other than COLUMN, such as a
                 CONTAINER, whose columns are therefore not loaded; or if the number of
-                COLUMN objects differs from the table's COLUMNS value.
+                COLUMN objects differs from the table's COLUMNS value. Also issued if a
+                PDS4 table's Header does not end at the byte where the table's offset
+                says the table starts; the table is read from its offset. These come
+                from the label, so they are issued here even if `defer_load` is True.
 
         Notes:
             If both a replacement and a callback are provided for the same column, the
@@ -874,7 +878,7 @@ class PdsTable:
 
     @property
     def header_bytes(self) -> int:
-        """The number of bytes in the header of the table."""
+        """The number of bytes in the table file before the table starts."""
         return self._info.header_bytes
 
     @property
